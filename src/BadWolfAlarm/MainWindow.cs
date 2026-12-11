@@ -47,7 +47,7 @@ internal sealed class MainWindow : Window
     public MainWindow(AppData data)
     {
         _data = data; _engine = new(data.State);
-        Title = "BadWolfAlarm " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0");
+        Title = "BadWolfAlarm " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown");
         Width = 820; Height = 720; MinWidth = 580; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ApplyTheme(this);
@@ -71,7 +71,7 @@ internal sealed class MainWindow : Window
         brand.Children.Add(new Image { Source = Ui.AlarmImage(), Width = 42, Height = 42, Margin = new Thickness(0,0,12,0) });
         var brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         brandText.Children.Add(Ui.Heading("BadWolfAlarm", 22));
-        brandText.Children.Add(Ui.Label("Version " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0")));
+        brandText.Children.Add(Ui.Label("Version " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown")));
         brand.Children.Add(brandText); header.Children.Add(brand);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
 

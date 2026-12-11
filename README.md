@@ -2,6 +2,8 @@
 
 Windows desktop alarm clock built with WPF and .NET 8.
 
+**Version: 0.2.0 — initial public release.**
+
 ## Build and run
 
 Open `src/BadWolfAlarm.sln` in Visual Studio 2022 with the .NET desktop development workload and .NET 8 SDK. Build and run the BadWolfAlarm project.
@@ -21,6 +23,14 @@ dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release
 - System tray, Windows startup, light/dark theme, upcoming alarm countdown.
 - Persistent alarms and active sessions under `%LOCALAPPDATA%/BadWolfAlarm`.
 - Wake timers for supported sleep states, subject to Windows power settings. The application cannot start a powered-off PC and requires a running Windows session. Missed scheduled occurrences are recovered within 24 hours; older occurrences are skipped.
+
+## Using the application
+
+- Select **Add alarm** or press Ctrl+N, enter a future time and date or repeat weekdays, and configure sound and volume.
+- Double-click an alarm or press F2 to edit it. Use **Enable / disable** to toggle its schedule without deleting it.
+- When the alarm rings, use **Stop** to finish the current occurrence, or **Snooze** to postpone it. The next recurring occurrence remains scheduled.
+- Set light or dark theme from the main window. Close the window or press Esc to keep the application running in the system tray.
+- Configure Windows startup and optional wake timers in Settings (F10). Windows power settings and the selected audio device must allow wake and sound; test these on your PC before relying on an alarm.
 
 ## Telegram setup
 
@@ -47,4 +57,4 @@ Network outages cannot stop local alarm scheduling or playback. Telegram deliver
 | F10 | Settings |
 | Esc | Hide main window to tray; cancel Add/Edit alarm and Settings without saving |
 
-Closing the main window hides it to the tray. Use the tray menu to exit; an active alarm triggers a confirmation.
+Closing the main window hides it to the tray. Use the tray menu to exit; an active alarm triggers a confirmation. Alarms and pending remote silence deadlines are saved and restored on restart. The application cannot ring while it is not running or the computer is powered off.
