@@ -2,7 +2,7 @@
 
 Windows desktop alarm clock built with WPF and .NET 8.
 
-**Version: 0.2.0 — initial public release.**
+**Version: 0.2.1**
 
 ## Build and run
 
@@ -33,7 +33,9 @@ dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release
 - Set light or dark theme from the main window. Close the window or press Esc to keep the application running in the system tray.
 - Configure Windows startup and optional wake timers in Settings (F10). Windows power settings and the selected audio device must allow wake and sound; test these on your PC before relying on an alarm.
 
-In Settings (F10), **Dismiss screen saver when an alarm rings** controls whether the application attempts to dismiss a running Windows screen saver at the start of each ringing cycle, including after snooze. This is best effort: Windows security, desktop access and simulated-input policy are respected; password protection and system screen saver settings are not changed. Test the behavior with your actual screen saver. If Windows blocks dismissal, the alarm still rings normally.
+### Screen saver dismissal
+
+In Settings (F10) → Windows & startup, **Dismiss screen saver when an alarm rings** controls whether the application attempts to dismiss a running Windows screen saver at the start of each ringing cycle, including after local Snooze or Telegram silence. The option is enabled by default, including for existing installations, and can be disabled independently of the computer wake timer. This is best effort: Windows security, desktop access and simulated-input policy are respected; password protection and system screen saver settings are not changed. Test the behavior with your actual screen saver. If Windows blocks dismissal, the alarm still rings normally.
 
 ## Telegram setup
 
