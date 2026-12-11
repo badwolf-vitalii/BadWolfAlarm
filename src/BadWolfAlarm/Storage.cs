@@ -13,6 +13,7 @@ internal sealed record Settings
     public bool StartWithWindows { get; init; }
     public bool StartMinimized { get; init; }
     public bool WakeComputer { get; init; } = true;
+    public bool DismissScreenSaver { get; init; } = true;
     public bool TelegramEnabled { get; init; }
     public string ProtectedToken { get; init; } = "";
     public long[] TelegramUsers { get; init; } = [];

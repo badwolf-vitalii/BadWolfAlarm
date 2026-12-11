@@ -34,7 +34,30 @@ internal static class Program
         Check(editor.Resources.MergedDictionaries.Count == 1, "theme switches reuse dictionary");
         using var icon = Ui.TrayIcon();
         Check(icon.Width > 0 && icon.Height > 0, "tray icon decodes");
+        Check(new Settings().DismissScreenSaver, "screen saver dismissal enabled by default");
+        Check(System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.DismissScreenSaver,
+            "legacy settings enable screen saver dismissal");
+        Check(!ScreenSaver.CanRequestDismissal(false, true, false, "Default"), "disabled setting prevents dismissal");
+        Check(!ScreenSaver.CanRequestDismissal(true, false, false, "Default"), "no input if no saver is running");
+        Check(!ScreenSaver.CanRequestDismissal(true, true, true, "Default"), "Windows blocked-input policy respected");
+        Check(!ScreenSaver.CanRequestDismissal(true, true, null, "Default"), "unknown input policy fails closed");
+        Check(!ScreenSaver.CanRequestDismissal(true, true, false, "Winlogon"), "secure desktop is not targeted");
+        Check(!ScreenSaver.CanRequestDismissal(true, true, false, null), "unknown desktop fails closed");
+        Check(ScreenSaver.CanRequestDismissal(true, true, false, "Default"), "active saver on normal desktop eligible");
+        Check(ScreenSaver.CanRequestDismissal(true, true, false, "Screen-saver"), "active saver desktop eligible");
+        Check(!ScreenSaver.CanCloseWindow(true, true, "Saver.scr"), "password-protected saver never receives close request");
+        Check(!ScreenSaver.CanCloseWindow(null, true, "Saver.scr"), "unknown security never receives close request");
+        Check(!ScreenSaver.CanCloseWindow(false, false, "Saver.scr"), "other Windows sessions not targeted");
+        Check(!ScreenSaver.CanCloseWindow(false, true, "Application.exe"), "ordinary applications not targeted");
+        Check(ScreenSaver.CanCloseWindow(false, true, "Saver.SCR"), "non-secure saver in current session eligible");
+        ScreenSaver.TryDismiss(false); // No actual input injection during automated tests.
         var settings = new SettingsWindow(new Settings());
+        Check(Descendants(settings).OfType<CheckBox>().Single(x => x.Name == "DismissScreenSaver").IsChecked == true,
+            "screen saver checkbox defaults to enabled");
+        var disabledSettings = new SettingsWindow(new Settings { DismissScreenSaver = false });
+        Check(Descendants(disabledSettings).OfType<CheckBox>().Single(x => x.Name == "DismissScreenSaver").IsChecked == false,
+            "saved disabled screen saver checkbox restored");
+        disabledSettings.Close();
         Ui.Theme(settings, true);
         Check(Descendants(settings).OfType<PasswordBox>().Count() == 1, "settings token field");
         Check(editor.Result == null && settings.Result == null, "dialogs do not save until confirmed");

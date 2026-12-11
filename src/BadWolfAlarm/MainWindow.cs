@@ -177,13 +177,22 @@ internal sealed class MainWindow : Window
     }
     private void Process(IEnumerable<AlarmEvent> events)
     {
-        bool changed = false;
+        bool changed = false, ringing = false;
         foreach (var e in events)
         {
             changed = true;
             if (_audio.Remove(e.Session.Id, out var previous)) previous.Dispose();
-            if (e.Kind == AlarmEventKind.Ringing) _audio[e.Session.Id] = new AlarmAudio(e.Session.Alarm, DateTimeOffset.UtcNow);
+            if (e.Kind == AlarmEventKind.Ringing)
+            {
+                _audio[e.Session.Id] = new AlarmAudio(e.Session.Alarm, DateTimeOffset.UtcNow);
+                ringing = true;
+            }
             _telegram?.Publish(e);
+        }
+        if (ringing)
+        {
+            WakeTimer.KeepAwake(true);
+            ScreenSaver.TryDismiss(_data.Settings.DismissScreenSaver);
         }
         if (changed) UpdateSessions();
     }

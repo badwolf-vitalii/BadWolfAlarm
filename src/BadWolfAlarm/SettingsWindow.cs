@@ -30,6 +30,8 @@ internal sealed class SettingsWindow : Window
         var startup = Check(general, "Start with Windows", original.StartWithWindows);
         var minimized = Check(general, "Start in system tray", original.StartMinimized);
         var wake = Check(general, "Wake computer for alarms (if Windows supports it)", original.WakeComputer);
+        var saver = Check(general, "Dismiss screen saver when an alarm rings", original.DismissScreenSaver);
+        saver.Name = "DismissScreenSaver";
         var bot = Ui.Section(p, "Telegram", "Control the current sound from Telegram. Set the remote silence duration in each alarm (default: 2 minutes).");
         var enable = Check(bot, "Enable Telegram bot", original.TelegramEnabled);
         bot.Children.Add(Ui.Label("Bot token (from @BotFather)"));
@@ -62,7 +64,8 @@ internal sealed class SettingsWindow : Window
                 if (enable.IsChecked == true && !TelegramService.ValidToken(token.Password.Trim()))
                     throw new ArgumentException("Telegram requires a valid token. An empty user list permits ID discovery only.");
                 Result = original with { StartWithWindows = startup.IsChecked == true, StartMinimized = minimized.IsChecked == true,
-                    WakeComputer = wake.IsChecked == true, TelegramEnabled = enable.IsChecked == true,
+                    WakeComputer = wake.IsChecked == true, DismissScreenSaver = saver.IsChecked == true,
+                    TelegramEnabled = enable.IsChecked == true,
                     TelegramUsers = ids, ProtectedToken = Settings.Protect(token.Password) };
                 DialogResult = true;
             }
