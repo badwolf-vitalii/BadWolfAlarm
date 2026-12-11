@@ -142,7 +142,7 @@ internal sealed class TelegramService : IDisposable
         if (DateTimeOffset.UtcNow - sentAt > TimeSpan.FromMinutes(2)) return;
         string reply;
         if (command == "/start")
-            reply = _users.Contains(from) ? "BadWolfAlarm connected. /alarms /next /status /stop /snooze. Remote stop always repeats in 2 minutes."
+            reply = _users.Contains(from) ? "BadWolfAlarm connected. /alarms /next /status /stop /snooze. Remote stop temporarily silences the alarm for its configured duration. Stop on the PC to finish."
                 : "Your Telegram user ID: " + from + ". Add it to BadWolfAlarm settings on your PC.";
         else if (!_users.Contains(from)) reply = "Not authorized.";
         else reply = await _command(command, sentAt);
@@ -168,9 +168,9 @@ internal sealed class TelegramService : IDisposable
                             {
                                 chat_id = user,
                                 text = "Alarm: " + s.Alarm.Name + "\n" + s.Alarm.Time.ToString("HH:mm") +
-                                    "\nRinging. Remote silence lasts 2 minutes. Stop on the PC to finish.",
+                                    "\nRinging. Remote silence lasts " + TelegramSilence.Describe(s.Alarm) + ". Stop on the PC to finish.",
                                 reply_markup = new { inline_keyboard = new[] { new[] {
-                                    new { text = "Silence for 2 minutes", callback_data = "mute:" + s.RingToken.ToString("N") }
+                                    new { text = "Silence for " + TelegramSilence.Describe(s.Alarm), callback_data = "mute:" + s.RingToken.ToString("N") }
                                 } } }
                             });
                             sent.Add((user, response.GetProperty("message_id").GetInt32()));

@@ -30,7 +30,7 @@ internal sealed class SettingsWindow : Window
         var startup = Check(general, "Start with Windows", original.StartWithWindows);
         var minimized = Check(general, "Start in system tray", original.StartMinimized);
         var wake = Check(general, "Wake computer for alarms (if Windows supports it)", original.WakeComputer);
-        var bot = Ui.Section(p, "Telegram", "Control the current sound from Telegram. Remote silence lasts two minutes.");
+        var bot = Ui.Section(p, "Telegram", "Control the current sound from Telegram. Set the remote silence duration in each alarm (default: 2 minutes).");
         var enable = Check(bot, "Enable Telegram bot", original.TelegramEnabled);
         bot.Children.Add(Ui.Label("Bot token (from @BotFather)"));
         var token = new PasswordBox();

@@ -202,7 +202,7 @@ internal sealed class MainWindow : Window
         if (_engine.SilenceFromTelegram(token, DateTimeOffset.UtcNow) is not { } e)
             return "This ringing cycle is no longer active.";
         Save(); Process([e]); RefreshList();
-        return "Silenced for 2 minutes. Stop on your PC to finish.";
+        return "Silenced for " + TelegramSilence.Describe(e.Session.Alarm) + ". Stop on your PC to finish.";
     }
     private string Command(string command, DateTimeOffset sent)
     {

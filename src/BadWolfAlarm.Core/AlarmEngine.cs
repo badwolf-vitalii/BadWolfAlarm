@@ -15,6 +15,25 @@ public sealed record AlarmDefinition
     public bool FadeIn { get; init; } = true;
     public int SnoozeMinutes { get; init; } = 5;
     public bool Telegram { get; init; } = true;
+    public int TelegramSilenceMinutes { get; init; } = TelegramSilence.DefaultMinutes;
+}
+// One policy shared by the scheduler, editor and Telegram messages.
+public static class TelegramSilence
+{
+    public const int DefaultMinutes = 2;
+    public const int MinMinutes = 1;
+    public const int MaxMinutes = 120;
+
+    public static bool IsValid(int minutes) => minutes >= MinMinutes && minutes <= MaxMinutes;
+
+    public static int MinutesFor(AlarmDefinition alarm) =>
+        IsValid(alarm.TelegramSilenceMinutes) ? alarm.TelegramSilenceMinutes : DefaultMinutes;
+
+    public static string Describe(AlarmDefinition alarm)
+    {
+        int minutes = MinutesFor(alarm);
+        return minutes + (minutes == 1 ? " minute" : " minutes");
+    }
 }
 public sealed record ScheduledAlarm(AlarmDefinition Definition, DateTimeOffset? NextUtc);
 public sealed record AlarmSession(Guid Id, AlarmDefinition Alarm, Guid RingToken,
@@ -67,7 +86,6 @@ public static class AlarmSchedule
 /// <summary>Single-threaded state machine. All callers must serialize access.</summary>
 public sealed class AlarmEngine(AlarmState state)
 {
-    public static readonly TimeSpan TelegramSilence = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan MissedWindow = TimeSpan.FromHours(24);
     public AlarmState State { get; } = state;
 
@@ -154,7 +172,8 @@ public sealed class AlarmEngine(AlarmState state)
     {
         int i = State.Sessions.FindIndex(s => s.IsRinging && s.Alarm.Telegram && s.RingToken == ringToken);
         if (i < 0) return null;
-        var s = State.Sessions[i] with { ResumeUtc = now + TelegramSilence };
+        var s = State.Sessions[i];
+        s = s with { ResumeUtc = now.AddMinutes(TelegramSilence.MinutesFor(s.Alarm)) };
         State.Sessions[i] = s;
         return new(AlarmEventKind.RemoteSilenced, s);
     }

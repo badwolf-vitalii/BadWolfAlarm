@@ -91,7 +91,10 @@ internal sealed class AlarmEditor : Window
         var snooze = Ui.Field(a.SnoozeMinutes.ToString(CultureInfo.InvariantCulture)); Add(behavior, "Local snooze (minutes)", snooze);
         var telegram = new CheckBox { Content = "Send Telegram notifications", IsChecked = a.Telegram, Margin = new Thickness(0,10,0,0) };
         behavior.Children.Add(telegram);
-        behavior.Children.Add(Ui.Label("Telegram silence always lasts two minutes. Stop on the PC to finish the alarm."));
+        var telegramSilence = Ui.Field(TelegramSilence.MinutesFor(a).ToString(CultureInfo.InvariantCulture));
+        telegramSilence.Name = "TelegramSilenceMinutes";
+        Add(behavior, "Telegram silence (minutes)", telegramSilence);
+        behavior.Children.Add(Ui.Label("Default: 2 minutes. Stop on the PC to finish the alarm."));
 
         actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
         var save = Ui.Button("Save alarm", () =>
@@ -99,10 +102,15 @@ internal sealed class AlarmEditor : Window
             if (!TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ||
                 !int.TryParse(snooze.Text, out int m) || m < 1 || m > 120 || date.SelectedDate is null || string.IsNullOrWhiteSpace(name.Text))
             { MessageBox.Show(this, "Enter a name, valid date/time (HH:mm), and snooze between 1 and 120 minutes."); return; }
+            if (!int.TryParse(telegramSilence.Text, out int remoteMinutes) || !TelegramSilence.IsValid(remoteMinutes))
+            {
+                MessageBox.Show(this, $"Enter a Telegram silence between {TelegramSilence.MinMinutes} and {TelegramSilence.MaxMinutes} minutes.");
+                telegramSilence.Focus(); telegramSilence.SelectAll(); return;
+            }
             int mask = Enumerable.Range(0,7).Where(i => dayChecks[i].IsChecked == true).Sum(i => 1 << i);
             var result = a with { Name = name.Text.Trim(), Time = t, Date = DateOnly.FromDateTime(date.SelectedDate.Value), Days = mask,
                 SoundPath = sound.Text.Trim(), OutputDevice = devices.SelectedValue as string ?? "", Volume = (int)volume.Value, FadeIn = fade.IsChecked == true,
-                SnoozeMinutes = m, Telegram = telegram.IsChecked == true, Enabled = enabled.IsChecked == true };
+                SnoozeMinutes = m, Telegram = telegram.IsChecked == true, TelegramSilenceMinutes = remoteMinutes, Enabled = enabled.IsChecked == true };
             if (result.Enabled && AlarmSchedule.Next(result, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is null)
             { MessageBox.Show(this, "Select a future time."); return; }
             Result = result; DialogResult = true;

@@ -11,6 +11,12 @@ internal static class Program
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var editor = new AlarmEditor(null);
+        var silence = Descendants(editor).OfType<TextBox>().Single(t => t.Name == "TelegramSilenceMinutes");
+        Check(silence.Text == "2", "Telegram silence editor defaults to two minutes");
+        var customEditor = new AlarmEditor(new BadWolfAlarm.Core.AlarmDefinition { TelegramSilenceMinutes = 12 });
+        Check(Descendants(customEditor).OfType<TextBox>().Single(t => t.Name == "TelegramSilenceMinutes").Text == "12",
+            "editing an alarm displays its saved Telegram silence");
+        customEditor.Close();
         var combo = Descendants(editor).OfType<ComboBox>().Single();
         Check(!combo.IsEditable, "audio output is a selection-only field");
         Check(combo.SelectedValue as string == "", "Windows default is a real selection");

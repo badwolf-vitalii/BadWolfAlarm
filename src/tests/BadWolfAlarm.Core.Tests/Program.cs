@@ -69,4 +69,40 @@ Check(AlarmSchedule.Next(spring, new DateTimeOffset(2026, 3, 28, 0, 0, 0, TimeSp
 var fall = alarm with { Date = new(2026, 10, 25), Time = new(2, 30) };
 Check(AlarmSchedule.Next(fall, new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero), rome) ==
     new DateTimeOffset(2026, 10, 25, 0, 30, 0, TimeSpan.Zero), "fall-back rings at earlier instant");
+// Compatibility with JSON written before the remote duration was configurable.
+var legacy = JsonSerializer.Deserialize<AlarmDefinition>("{}")!;
+Check(legacy.TelegramSilenceMinutes == 2, "legacy JSON gets two-minute default");
+Check(alarm.TelegramSilenceMinutes == 2, "new alarm gets two-minute default");
+Check(TelegramSilence.Describe(alarm with { TelegramSilenceMinutes = 1 }) == "1 minute", "singular Telegram label");
+Check(TelegramSilence.Describe(alarm with { TelegramSilenceMinutes = 7 }) == "7 minutes", "custom Telegram label");
+Check(TelegramSilence.IsValid(1) && TelegramSilence.IsValid(120) && !TelegramSilence.IsValid(0) && !TelegramSilence.IsValid(121),
+    "duration limits");
+Check(TelegramSilence.MinutesFor(alarm with { TelegramSilenceMinutes = 0 }) == 2, "invalid persisted duration falls back safely");
+
+var custom = new AlarmEngine(new());
+custom.Upsert(alarm with { TelegramSilenceMinutes = 7, SnoozeMinutes = 3 }, start, zone);
+var customFirst = custom.Tick(due, zone, out _).Single().Session;
+var customMuted = custom.SilenceFromTelegram(customFirst.RingToken, due)!.Session;
+Check(customMuted.ResumeUtc == due.AddMinutes(7), "custom remote silence lasts seven minutes");
+Check(custom.SilenceFromTelegram(customFirst.RingToken, due.AddMinutes(1)) is null, "duplicate cannot extend custom duration");
+custom = new AlarmEngine(JsonSerializer.Deserialize<AlarmState>(JsonSerializer.Serialize(custom.State))!);
+Check(custom.State.Sessions.Single().Alarm.TelegramSilenceMinutes == 7, "custom duration persists across restart");
+Check(custom.Tick(due.AddMinutes(7).AddSeconds(-1), zone, out _).Count == 0, "custom remote silence does not end early");
+var customSecond = custom.Tick(due.AddMinutes(7), zone, out _).Single().Session;
+Check(customSecond.Id == customFirst.Id && customSecond.RingToken != customFirst.RingToken, "custom remote silence re-rings");
+Check(custom.SilenceFromTelegram(customFirst.RingToken, due.AddMinutes(7)) is null, "old custom callback rejected");
+Check(custom.SnoozeLocally(customSecond.Id, due.AddMinutes(7))!.Session.ResumeUtc == due.AddMinutes(10),
+    "local snooze remains three minutes independently");
+var customThird = custom.Tick(due.AddMinutes(10), zone, out _).Single().Session;
+Check(custom.SilenceFromTelegram(customThird.RingToken, due.AddMinutes(10))!.Session.ResumeUtc == due.AddMinutes(17),
+    "subsequent remote silence keeps custom duration");
+Check(custom.StopLocally(customThird.Id) is not null && custom.Tick(due.AddMinutes(17), zone, out _).Count == 0,
+    "local stop cancels custom remote repeat");
+
+var independent = new AlarmEngine(new());
+independent.Upsert(alarm with { TelegramSilenceMinutes = 1 }, start, zone);
+independent.Upsert(alarm with { Id = Guid.NewGuid(), TelegramSilenceMinutes = 9 }, start, zone);
+foreach (var ev in independent.Tick(due, zone, out _))
+    Check(independent.SilenceFromTelegram(ev.Session.RingToken, due)!.Session.ResumeUtc ==
+        due.AddMinutes(ev.Session.Alarm.TelegramSilenceMinutes), "each simultaneous alarm uses its own duration");
 Console.WriteLine("All scheduler checks passed.");
