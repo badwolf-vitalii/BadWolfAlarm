@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.2.0</Version>
+    <AssemblyName>BadWolfAlarm</AssemblyName>
+    <ApplicationIcon>Assets\Alarm.ico</ApplicationIcon>
+    <StartupObject>BadWolfAlarm.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BadWolfAlarm.Core/BadWolfAlarm.Core.csproj" />
+    <Resource Include="Assets\Alarm.ico" />
+    <InternalsVisibleTo Include="BadWolfAlarm.Ui.Tests" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+</Project>

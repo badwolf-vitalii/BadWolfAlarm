@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadWolfAlarm", "BadWolfAlarm\BadWolfAlarm.csproj", "{C7181185-7B7B-4A77-9305-F06947D25FA9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadWolfAlarm.Core", "BadWolfAlarm.Core\BadWolfAlarm.Core.csproj", "{C7181185-7B7B-4A77-9305-F06947D25FAA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadWolfAlarm.Core.Tests", "tests\BadWolfAlarm.Core.Tests\BadWolfAlarm.Core.Tests.csproj", "{C7181185-7B7B-4A77-9305-F06947D25FAB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadWolfAlarm.Ui.Tests", "tests\BadWolfAlarm.Ui.Tests\BadWolfAlarm.Ui.Tests.csproj", "{C7181185-7B7B-4A77-9305-F06947D25FAC}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C7181185-7B7B-4A77-9305-F06947D25FA9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FA9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FA9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FA9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7181185-7B7B-4A77-9305-F06947D25FAC}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
