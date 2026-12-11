@@ -24,8 +24,11 @@ internal sealed class MainWindow : Window
     private readonly WakeTimer _wake = new();
     private readonly Dictionary<Guid, AlarmAudio> _audio = new();
     private readonly Forms.NotifyIcon _tray;
+    private readonly System.Drawing.Icon _trayIcon;
+    private readonly TextBlock _empty = new() { Text = "No alarms yet. Add your first alarm to get started.", TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18), IsHitTestVisible = false };
     private readonly ListBox _list = new();
     private readonly TextBlock _clock = new() { FontSize = 42, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _date = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,0,0,8) };
     private readonly TextBlock _next = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _wakeStatus = new() { TextWrapping = TextWrapping.Wrap };
@@ -45,31 +48,70 @@ internal sealed class MainWindow : Window
     {
         _data = data; _engine = new(data.State);
         Title = "BadWolfAlarm " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0");
-        Width = 780; Height = 670; MinWidth = 540; MinHeight = 440;
+        Width = 820; Height = 720; MinWidth = 580; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ApplyTheme(this);
-        var root = new DockPanel { Margin = new Thickness(18) };
+        var root = new DockPanel { Margin = new Thickness(22) };
         Content = root;
-        var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(new TextBlock { Text = Title, FontSize = 19, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,15,0) });
-        header.Children.Add(Ui.Button("Theme", () => { _data.Settings = _data.Settings with { Dark = !_data.Settings.Dark }; ApplyTheme(this); if (_ringWindow != null) ApplyTheme(_ringWindow); Save(); }));
-        header.Children.Add(Ui.Button("Settings (F10)", OpenSettings));
+        var header = new DockPanel { Margin = new Thickness(0,0,0,16) };
+        var headerActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var theme = new Button { Content = _data.Settings.Dark ? "Light theme" : "Dark theme", Margin = new Thickness(3) };
+        theme.Click += (_, _) =>
+        {
+            _data.Settings = _data.Settings with { Dark = !_data.Settings.Dark };
+            ApplyTheme(this);
+            if (_ringWindow != null) ApplyTheme(_ringWindow);
+            theme.Content = _data.Settings.Dark ? "Light theme" : "Dark theme";
+            Save();
+        };
+        headerActions.Children.Add(theme);
+        headerActions.Children.Add(Ui.Button("Settings (F10)", OpenSettings));
+        DockPanel.SetDock(headerActions, Dock.Right); header.Children.Add(headerActions);
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        brand.Children.Add(new Image { Source = Ui.AlarmImage(), Width = 42, Height = 42, Margin = new Thickness(0,0,12,0) });
+        var brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        brandText.Children.Add(Ui.Heading("BadWolfAlarm", 22));
+        brandText.Children.Add(Ui.Label("Version " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0")));
+        brand.Children.Add(brandText); header.Children.Add(brand);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        var top = new StackPanel { Margin = new Thickness(0,12,0,12) };
-        top.Children.Add(_clock); top.Children.Add(_next); top.Children.Add(_sessions);
-        DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        var toolbar = new WrapPanel();
-        toolbar.Children.Add(Ui.Button("Add (Ctrl+N)", () => Edit(null)));
-        toolbar.Children.Add(Ui.Button("Edit (F2)", () => Edit(Selected())));
+
+        var top = new StackPanel();
+        _clock.FontSize = 58;
+        _clock.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        top.Children.Add(_clock);
+        _date.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        top.Children.Add(_date);
+        _next.Margin = new Thickness(0,0,0,6); _next.TextWrapping = TextWrapping.Wrap;
+        top.Children.Add(_next);
+        var clockCard = Ui.Card(top, new Thickness(0,0,0,12), 14);
+        DockPanel.SetDock(clockCard, Dock.Top); root.Children.Add(clockCard);
+        DockPanel.SetDock(_sessions, Dock.Top); root.Children.Add(_sessions);
+
+        var toolbar = new WrapPanel { Margin = new Thickness(0,0,0,10) };
+        toolbar.Children.Add(Ui.Button("+ Add alarm", () => Edit(null), "PrimaryButton"));
+        toolbar.Children.Add(Ui.Button("Edit (F2)", () => { if (Selected() is { } selected) Edit(selected); }));
         toolbar.Children.Add(Ui.Button("Enable / disable", Toggle));
         toolbar.Children.Add(Ui.Button("Delete (Del)", Delete));
+        var heading = Ui.Heading("Your alarms", 20);
+        DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
+
         var footer = new StackPanel { Margin = new Thickness(0,8,0,0) };
-        footer.Children.Add(_wakeStatus); footer.Children.Add(_status);
+        foreach (var label in new[] { _wakeStatus, _status })
+        {
+            label.FontSize = 12;
+            label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            footer.Children.Add(label);
+        }
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        _list.Margin = new Thickness(0,8,0,0);
+        _list.Margin = new Thickness(0,2,0,0);
+        _list.ItemTemplate = (DataTemplate)FindResource("AlarmRowTemplate");
         _list.MouseDoubleClick += (_, _) => { if (Selected() is { } a) Edit(a); };
-        root.Children.Add(_list);
+        _empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var alarmArea = new Grid();
+        alarmArea.Children.Add(_list);
+        alarmArea.Children.Add(_empty);
+        root.Children.Add(alarmArea);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.F10) OpenSettings();
@@ -83,7 +125,8 @@ internal sealed class MainWindow : Window
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Dispatcher.Invoke(ShowMain));
         menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(Exit));
-        _tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Information, Text = "BadWolfAlarm", ContextMenuStrip = menu, Visible = true };
+        _trayIcon = Ui.TrayIcon();
+        _tray = new Forms.NotifyIcon { Icon = _trayIcon, Text = "BadWolfAlarm", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMain);
         Closing += (_, e) => { if (!_exit) { e.Cancel = true; Hide(); } };
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -119,6 +162,7 @@ internal sealed class MainWindow : Window
         _wake.Schedule(_engine.NextWakeUtc, _data.Settings.WakeComputer);
         WakeTimer.KeepAwake(_engine.State.Sessions.Count != 0);
         _clock.Text = DateTime.Now.ToString("HH:mm:ss");
+        _date.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy");
         var next = _engine.NextWakeUtc;
         _next.Text = next is null ? "No upcoming alarm" : "Next: " + next.Value.ToLocalTime().ToString("ddd, dd MMM HH:mm:ss") +
             " (" + FormatRemaining(next.Value - now) + ")";
@@ -151,13 +195,13 @@ internal sealed class MainWindow : Window
     private void LocalSnooze(Guid id)
     {
         if (_engine.SnoozeLocally(id, DateTimeOffset.UtcNow) is not { } e) return;
-        Save(); Process([e]);
+        Save(); Process([e]); RefreshList();
     }
     private string RemoteSilence(Guid token)
     {
         if (_engine.SilenceFromTelegram(token, DateTimeOffset.UtcNow) is not { } e)
             return "This ringing cycle is no longer active.";
-        Save(); Process([e]);
+        Save(); Process([e]); RefreshList();
         return "Silenced for 2 minutes. Stop on your PC to finish.";
     }
     private string Command(string command, DateTimeOffset sent)
@@ -205,7 +249,7 @@ internal sealed class MainWindow : Window
     {
         _sessions.Children.Clear();
         foreach (var s in _engine.State.Sessions)
-            _sessions.Children.Add(SessionRow(s, false));
+            _sessions.Children.Add(Ui.Card(SessionRow(s, false), new Thickness(0,0,0,8), 12));
         if (_engine.State.Sessions.Count == 0)
         {
             if (_ringWindow != null)
@@ -230,7 +274,7 @@ internal sealed class MainWindow : Window
             _ringWindow.Show();
         }
         _ringContent!.Children.Clear();
-        foreach (var s in _engine.State.Sessions) _ringContent.Children.Add(SessionRow(s, true));
+        foreach (var s in _engine.State.Sessions) _ringContent.Children.Add(Ui.Card(SessionRow(s, true)));
         if (_engine.State.Sessions.Any(s => s.IsRinging))
         {
             _ringWindow.WindowState = WindowState.Normal; _ringWindow.Activate();
@@ -245,22 +289,21 @@ internal sealed class MainWindow : Window
             "Silenced until " + s.ResumeUtc!.Value.ToLocalTime().ToString("HH:mm:ss") + " — stop on PC to finish",
             TextWrapping = TextWrapping.Wrap });
         var buttons = new WrapPanel();
-        var stop = Ui.Button("Stop", () => LocalStop(s.Id)); stop.FontSize = large ? 22 : 14; buttons.Children.Add(stop);
+        var stop = Ui.Button("Stop", () => LocalStop(s.Id), "DangerButton"); stop.FontSize = large ? 22 : 14; buttons.Children.Add(stop);
         if (s.IsRinging) buttons.Children.Add(Ui.Button("Snooze (" + s.Alarm.SnoozeMinutes + " min)", () => LocalSnooze(s.Id)));
         panel.Children.Add(buttons); return panel;
     }
-    private sealed record AlarmRow(AlarmDefinition Alarm, string Caption)
-    {
-        public override string ToString() => Caption;
-    }
+    public sealed record AlarmRow(AlarmDefinition Alarm, string TimeLabel, string Detail, string Status);
     private AlarmDefinition? Selected() => (_list.SelectedItem as AlarmRow)?.Alarm;
     private void RefreshList()
     {
         var selected = Selected()?.Id;
         var rows = _engine.State.Alarms.OrderBy(a => a.NextUtc ?? DateTimeOffset.MaxValue).Select(a =>
-            new AlarmRow(a.Definition, a.Definition.Time.ToString("HH:mm") + "   " + a.Definition.Name +
-                "   |   " + Ui.Days(a.Definition) + "   |   " + (a.Definition.Enabled ? "Enabled" : "Disabled"))).ToArray();
+            new AlarmRow(a.Definition, a.Definition.Time.ToString("HH:mm"), Ui.Days(a.Definition),
+                _engine.State.Sessions.Any(s => s.Alarm.Id == a.Definition.Id) ? "Active" :
+                    a.Definition.Enabled ? "Enabled" : "Disabled")).ToArray();
         _list.ItemsSource = rows;
+        _empty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _list.SelectedItem = rows.FirstOrDefault(x => x.Alarm.Id == selected);
     }
     private void Edit(AlarmDefinition? alarm)
@@ -313,7 +356,7 @@ internal sealed class MainWindow : Window
         Save(); _exit = true; _timer.Stop(); _telegram?.Dispose();
         foreach (var audio in _audio.Values) audio.Dispose();
         _wake.Dispose(); WakeTimer.KeepAwake(false);
-        _tray.Visible = false; _tray.Dispose();
+        _tray.Visible = false; _tray.Dispose(); _trayIcon.Dispose();
         _ringWindow?.Close();
         Application.Current.Shutdown();
     }

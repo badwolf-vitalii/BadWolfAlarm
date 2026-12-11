@@ -9,6 +9,7 @@ Open `src/BadWolfAlarm.sln` in Visual Studio 2022 with the .NET desktop developm
 ```powershell
 dotnet build src/BadWolfAlarm.sln -c Release
 dotnet run --project src/tests/BadWolfAlarm.Core.Tests -c Release
+dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release
 ```
 
 ## Features
@@ -44,6 +45,6 @@ Network outages cannot stop local alarm scheduling or playback. Telegram deliver
 | F2 | Edit selected alarm |
 | Delete | Delete selected alarm |
 | F10 | Settings |
-| Esc | Hide to tray |
+| Esc | Hide main window to tray; cancel Add/Edit alarm and Settings without saving |
 
 Closing the main window hides it to the tray. Use the tray menu to exit; an active alarm triggers a confirmation.

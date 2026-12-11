@@ -10,38 +10,51 @@ internal sealed class SettingsWindow : Window
     public Settings? Result { get; private set; }
     public SettingsWindow(Settings original)
     {
-        Title = "Settings"; Width = 540; Height = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var p = new StackPanel { Margin = new Thickness(18) };
-        Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        CheckBox Check(string label, bool value)
+        Title = "Settings"; Width = 580; Height = 660; MinWidth = 460; MinHeight = 420;
+        MaxHeight = SystemParameters.WorkArea.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Ui.CancelOnEscape(this);
+        var root = new DockPanel { Margin = new Thickness(20) };
+        Content = root;
+        var header = Ui.Heading("Settings", 26);
+        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,10,0,0) };
+        DockPanel.SetDock(actions, Dock.Bottom); root.Children.Add(actions);
+        var p = new StackPanel { Margin = new Thickness(0,0,6,0) };
+        root.Children.Add(new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        CheckBox Check(Panel section, string label, bool value)
         {
-            var c = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0,6,0,6) };
-            p.Children.Add(c); return c;
+            var c = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0,8,0,8) };
+            section.Children.Add(c); return c;
         }
-        var startup = Check("Start with Windows", original.StartWithWindows);
-        var minimized = Check("Start in system tray", original.StartMinimized);
-        var wake = Check("Wake computer for alarms (if Windows supports it)", original.WakeComputer);
-        var enable = Check("Enable Telegram bot", original.TelegramEnabled);
-        p.Children.Add(Ui.Label("Bot token (from @BotFather)"));
-        var token = new PasswordBox { MinHeight = 32 };
+        var general = Ui.Section(p, "Windows & startup");
+        var startup = Check(general, "Start with Windows", original.StartWithWindows);
+        var minimized = Check(general, "Start in system tray", original.StartMinimized);
+        var wake = Check(general, "Wake computer for alarms (if Windows supports it)", original.WakeComputer);
+        var bot = Ui.Section(p, "Telegram", "Control the current sound from Telegram. Remote silence lasts two minutes.");
+        var enable = Check(bot, "Enable Telegram bot", original.TelegramEnabled);
+        bot.Children.Add(Ui.Label("Bot token (from @BotFather)"));
+        var token = new PasswordBox();
         try { token.Password = original.Token(); } catch { }
-        p.Children.Add(token);
-        p.Children.Add(Ui.Label("Authorized Telegram user IDs (comma-separated). Send /start to your bot to find your ID."));
-        var users = Ui.Field(string.Join(", ", original.TelegramUsers)); p.Children.Add(users);
-        var status = Ui.Label(""); p.Children.Add(status);
+        bot.Children.Add(token);
+        bot.Children.Add(Ui.Label("Authorized Telegram user IDs (comma-separated)"));
+        var users = Ui.Field(string.Join(", ", original.TelegramUsers)); bot.Children.Add(users);
+        bot.Children.Add(Ui.Label("Save an enabled bot with an empty list, then send /start to your bot to find your ID."));
+        var status = Ui.Label(""); bot.Children.Add(status);
         long[] ParseUsers() => users.Text.Split(new[] { ',', ';', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => long.TryParse(x, out long n) && n > 0 ? n : throw new ArgumentException("Enter valid numeric user IDs.")).Distinct().ToArray();
-        var actions = new WrapPanel();
         Button? test = null;
         test = Ui.Button("Test connection", async () =>
         {
             test!.IsEnabled = false;
+            status.Text = "Testing connection…";
             try { status.Text = await TelegramService.TestAsync(token.Password.Trim(), ParseUsers()); }
             catch { status.Text = "Connection failed. Check token, user IDs and internet access."; }
             finally { test.IsEnabled = true; }
         });
-        actions.Children.Add(test);
-        actions.Children.Add(Ui.Button("Save", () =>
+        test.HorizontalAlignment = HorizontalAlignment.Left;
+        bot.Children.Add(test);
+        actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
+        actions.Children.Add(Ui.Button("Save settings", () =>
         {
             try
             {
@@ -54,8 +67,6 @@ internal sealed class SettingsWindow : Window
                 DialogResult = true;
             }
             catch (Exception ex) { status.Text = ex.Message; }
-        }));
-        actions.Children.Add(Ui.Button("Cancel", () => DialogResult = false));
-        p.Children.Add(actions);
+        }, "PrimaryButton"));
     }
 }
