@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -55,18 +56,71 @@ internal sealed class SettingsWindow : Window
         });
         test.HorizontalAlignment = HorizontalAlignment.Left;
         bot.Children.Add(test);
+        var teams = Ui.Section(p, "Microsoft Teams", "Connect your work or school account, then create a Teams message alarm. An approved Entra desktop app registration is required.");
+        var teamsEnable = Check(teams, "Enable Microsoft Teams monitoring", original.TeamsEnabled);
+        teamsEnable.Name = "TeamsEnabled";
+        var teamsGroups = Check(teams, "Include group chats", original.TeamsIncludeGroupChats);
+        teamsGroups.Name = "TeamsIncludeGroupChats";
+        teams.Children.Add(Ui.Label("Application (client) ID"));
+        var client = Ui.Field(original.TeamsClientId); client.Name = "TeamsClientId"; teams.Children.Add(client);
+        teams.Children.Add(Ui.Label("Directory (tenant) ID"));
+        var tenant = Ui.Field(original.TeamsTenantId); tenant.Name = "TeamsTenantId"; teams.Children.Add(tenant);
+        var accountId = original.TeamsAccountId;
+        var accountName = original.TeamsAccountName;
+        var teamsStatus = Ui.Label(string.IsNullOrEmpty(accountId) ? "Not signed in." : "Account: " + accountName);
+        teams.Children.Add(teamsStatus);
+        var signInCancellation = new CancellationTokenSource();
+        bool signingIn = false;
+        Closed += (_, _) => { signInCancellation.Cancel(); signInCancellation.Dispose(); };
+        void ResetAccount()
+        {
+            accountId = ""; accountName = ""; teamsStatus.Text = "Sign in with the new application settings.";
+        }
+        client.TextChanged += (_, _) => ResetAccount();
+        tenant.TextChanged += (_, _) => ResetAccount();
+        var connect = Ui.Button("Sign in to Microsoft Teams", async () =>
+        {
+            if (signingIn) return;
+            if (!TeamsMonitor.ValidIds(client.Text, tenant.Text))
+            { teamsStatus.Text = "Enter valid application and tenant IDs."; return; }
+            signingIn = true; client.IsEnabled = tenant.IsEnabled = false;
+            teamsStatus.Text = "Complete Microsoft sign-in in your browser.";
+            try
+            {
+                var account = await TeamsMonitor.ConnectAsync(client.Text.Trim(), tenant.Text.Trim(), signInCancellation.Token);
+                accountId = account.Id; accountName = account.Name;
+                teamsStatus.Text = "Connected: " + accountName + ". Save settings to use this account.";
+            }
+            catch (OperationCanceledException) { teamsStatus.Text = "Sign-in cancelled."; }
+            catch (Exception ex) { teamsStatus.Text = TeamsMonitor.DescribeError(ex); }
+            finally { signingIn = false; client.IsEnabled = tenant.IsEnabled = true; }
+        });
+        teams.Children.Add(connect);
+        var disconnect = Ui.Button("Disconnect account", () =>
+        {
+            if (signingIn) return;
+            ResetAccount(); teamsEnable.IsChecked = false;
+            teamsStatus.Text = "Disconnected when settings are saved.";
+        });
+        teams.Children.Add(disconnect);
+        teams.Children.Add(Ui.Label("Messages are checked approximately every 15 seconds while an enabled Teams alarm exists. Old messages, your own messages and system events are ignored."));
         actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
         actions.Children.Add(Ui.Button("Save settings", () =>
         {
             try
             {
+                if (signingIn) { teamsStatus.Text = "Finish or cancel sign-in first."; return; }
+                if (teamsEnable.IsChecked == true && (!TeamsMonitor.ValidIds(client.Text, tenant.Text) || string.IsNullOrEmpty(accountId)))
+                { MessageBox.Show(this, "Enter the Teams application and tenant IDs, then sign in before enabling monitoring."); return; }
                 var ids = ParseUsers();
                 if (enable.IsChecked == true && !TelegramService.ValidToken(token.Password.Trim()))
                     throw new ArgumentException("Telegram requires a valid token. An empty user list permits ID discovery only.");
                 Result = original with { StartWithWindows = startup.IsChecked == true, StartMinimized = minimized.IsChecked == true,
                     WakeComputer = wake.IsChecked == true, DismissScreenSaver = saver.IsChecked == true,
                     TelegramEnabled = enable.IsChecked == true,
-                    TelegramUsers = ids, ProtectedToken = Settings.Protect(token.Password) };
+                    TelegramUsers = ids, ProtectedToken = Settings.Protect(token.Password),
+                    TeamsEnabled = teamsEnable.IsChecked == true, TeamsIncludeGroupChats = teamsGroups.IsChecked == true,
+                    TeamsClientId = client.Text.Trim(), TeamsTenantId = tenant.Text.Trim(), TeamsAccountId = accountId, TeamsAccountName = accountName };
                 DialogResult = true;
             }
             catch (Exception ex) { status.Text = ex.Message; }

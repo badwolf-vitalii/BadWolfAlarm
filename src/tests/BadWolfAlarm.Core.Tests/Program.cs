@@ -105,4 +105,44 @@ independent.Upsert(alarm with { Id = Guid.NewGuid(), TelegramSilenceMinutes = 9 
 foreach (var ev in independent.Tick(due, zone, out _))
     Check(independent.SilenceFromTelegram(ev.Session.RingToken, due)!.Session.ResumeUtc ==
         due.AddMinutes(ev.Session.Alarm.TelegramSilenceMinutes), "each simultaneous alarm uses its own duration");
+var teamAlarm = alarm with { Id = Guid.NewGuid(), OnTeamsMessage = true };
+var teamsEngine = new AlarmEngine(new());
+teamsEngine.Upsert(teamAlarm, start, zone);
+Check(!legacy.OnTeamsMessage && AlarmSchedule.Next(teamAlarm, start, zone) is null && teamsEngine.NextWakeUtc is null,
+    "Teams alarm is opt-in and has no timed schedule");
+Check(teamsEngine.Tick(due, zone, out _).Count == 0, "Teams alarm does not ring on its old scheduled time");
+var teamSession = teamsEngine.TriggerTeamsMessage(due).Single().Session;
+Check(teamsEngine.TriggerTeamsMessage(due).Count == 0, "new message cannot duplicate active session");
+teamsEngine.SilenceFromTelegram(teamSession.RingToken, due);
+Check(teamsEngine.TriggerTeamsMessage(due.AddSeconds(1)).Count == 0, "new message cannot cancel remote silence");
+teamsEngine = new AlarmEngine(JsonSerializer.Deserialize<AlarmState>(JsonSerializer.Serialize(teamsEngine.State))!);
+var teamResume = teamsEngine.Tick(due.AddMinutes(2), zone, out _).Single().Session;
+Check(teamResume.Id == teamSession.Id && teamResume.Alarm.OnTeamsMessage, "Teams alarm snooze persists and repeats");
+teamsEngine.StopLocally(teamResume.Id);
+Check(teamsEngine.State.Alarms.Single().Definition.Enabled &&
+    teamsEngine.TriggerTeamsMessage(due.AddMinutes(3)).Count == 1, "local Stop rearms Teams alarm for the next new message");
+teamsEngine.StopLocally(teamsEngine.State.Sessions.Single().Id);
+teamsEngine.Upsert(teamAlarm with { Enabled = false }, due, zone);
+Check(teamsEngine.TriggerTeamsMessage(due).Count == 0, "disabled Teams alarm never rings");
+
+var cursor = new TeamsMessageCursor(start);
+JsonElement Message(string sender, DateTimeOffset at, string id = "1", string type = "message", bool deleted = false) =>
+    JsonSerializer.SerializeToElement(new { id, messageType = type, createdDateTime = at,
+        deletedDateTime = deleted ? (DateTimeOffset?)at : null, from = new { user = new { id = sender } } });
+Check(TeamsMessageCursor.IncludesChat("oneOnOne", false) && !TeamsMessageCursor.IncludesChat("group", false) &&
+    TeamsMessageCursor.IncludesChat("group", true) && !TeamsMessageCursor.IncludesChat("meeting", true), "chat scope");
+Check(cursor.Read("chat", Message("self", due), "self") is null &&
+    cursor.Read("chat", Message("other", start), "self") is null &&
+    cursor.Read("chat", Message("other", due, type: "systemEventMessage"), "self") is null &&
+    cursor.Read("chat", Message("other", due, deleted: true), "self") is null,
+    "self, historical, system and deleted messages ignored");
+var incoming = cursor.Read("chat", Message("other", due), "self")!;
+Check(incoming.Id == "1", "new incoming message accepted");
+cursor.Complete(due, [incoming]);
+Check(cursor.Read("chat", Message("other", due), "self") is null &&
+    cursor.Read("different-chat", Message("other", due), "self") is not null,
+    "message IDs deduplicated per chat");
+cursor.Complete(due.AddMinutes(1), []);
+Check(cursor.Read("chat", Message("other", due.AddSeconds(2), "2"), "self") is not null,
+    "overlap catches late-arriving messages");
 Console.WriteLine("All scheduler checks passed.");

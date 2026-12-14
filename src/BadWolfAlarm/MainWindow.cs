@@ -34,6 +34,9 @@ internal sealed class MainWindow : Window
     private readonly TextBlock _wakeStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _sessions = new();
     private TelegramService? _telegram;
+    private TeamsMonitor? _teams;
+    private int _teamsGeneration;
+    private string _teamsStatus = "";
     private Window? _ringWindow;
     private StackPanel? _ringContent;
     private bool _exit;
@@ -132,6 +135,7 @@ internal sealed class MainWindow : Window
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += (_, _) => Tick();
         StartTelegram();
+        UpdateTeamsMonitor();
         Process(_engine.RestoreRinging(DateTimeOffset.UtcNow));
         Save();
         RefreshList();
@@ -167,7 +171,7 @@ internal sealed class MainWindow : Window
         _next.Text = next is null ? "No upcoming alarm" : "Next: " + next.Value.ToLocalTime().ToString("ddd, dd MMM HH:mm:ss") +
             " (" + FormatRemaining(next.Value - now) + ")";
         _wakeStatus.Text = _wake.Status;
-        _status.Text = string.Join("  |  ", new[] { _storageStatus, _telegramStatus }.Where(s => s.Length > 0));
+        _status.Text = string.Join("  |  ", new[] { _storageStatus, _telegramStatus, _teamsStatus }.Where(s => s.Length > 0));
         if (_dirty && now.Second % 5 == 0) Save();
     }
     private static string FormatRemaining(TimeSpan span)
@@ -219,7 +223,7 @@ internal sealed class MainWindow : Window
         {
             case "/alarms":
                 return _engine.State.Alarms.Count == 0 ? "No alarms." : string.Join("\n", _engine.State.Alarms.Take(30).Select(a =>
-                    a.Definition.Time.ToString("HH:mm") + " " + a.Definition.Name + (a.Definition.Enabled ? " (enabled)" : " (disabled)")));
+                    (a.Definition.OnTeamsMessage ? "Teams" : a.Definition.Time.ToString("HH:mm")) + " " + a.Definition.Name + (a.Definition.Enabled ? " (enabled)" : " (disabled)")));
             case "/next":
                 return _engine.NextWakeUtc is { } n ? n.ToLocalTime().ToString("ddd, dd MMM HH:mm:ss") : "No upcoming alarm.";
             case "/status":
@@ -252,6 +256,30 @@ internal sealed class MainWindow : Window
                 _telegram.Publish(new(AlarmEventKind.Ringing, active));
         }
         catch { _telegramStatus = "Invalid Telegram settings"; }
+    }
+
+    private void UpdateTeamsMonitor(bool restart = false)
+    {
+        bool armed = _engine.State.Alarms.Any(a => a.Definition.Enabled && a.Definition.OnTeamsMessage);
+        if (!restart && _teams != null && armed && _data.Settings.TeamsEnabled) return;
+        ++_teamsGeneration;
+        _teams?.Dispose(); _teams = null;
+        if (!_data.Settings.TeamsEnabled) { _teamsStatus = "Teams disabled"; return; }
+        if (!armed) { _teamsStatus = "Teams: no enabled message alarm"; return; }
+        var generation = _teamsGeneration;
+        _teamsStatus = "Teams: connecting";
+        _teams = new TeamsMonitor(_data.Settings,
+            () => Dispatcher.InvokeAsync(() =>
+            {
+                if (_exit || generation != _teamsGeneration) return;
+                var events = _engine.TriggerTeamsMessage(DateTimeOffset.UtcNow);
+                if (events.Count == 0) return;
+                Save(); Process(events); RefreshList();
+            }).Task,
+            status => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_exit && generation == _teamsGeneration) _teamsStatus = status;
+            })));
     }
 
     private void UpdateSessions()
@@ -292,7 +320,7 @@ internal sealed class MainWindow : Window
     private UIElement SessionRow(AlarmSession s, bool large)
     {
         var panel = new StackPanel { Margin = new Thickness(0,6,0,6) };
-        panel.Children.Add(new TextBlock { Text = s.Alarm.Name + " — " + s.Alarm.Time.ToString("HH:mm"),
+        panel.Children.Add(new TextBlock { Text = s.Alarm.Name + " — " + (s.Alarm.OnTeamsMessage ? "Teams message" : s.Alarm.Time.ToString("HH:mm")),
             FontSize = large ? 28 : 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = s.IsRinging ? "Ringing" :
             "Silenced until " + s.ResumeUtc!.Value.ToLocalTime().ToString("HH:mm:ss") + " — stop on PC to finish",
@@ -308,7 +336,7 @@ internal sealed class MainWindow : Window
     {
         var selected = Selected()?.Id;
         var rows = _engine.State.Alarms.OrderBy(a => a.NextUtc ?? DateTimeOffset.MaxValue).Select(a =>
-            new AlarmRow(a.Definition, a.Definition.Time.ToString("HH:mm"), Ui.Days(a.Definition),
+            new AlarmRow(a.Definition, a.Definition.OnTeamsMessage ? "Teams" : a.Definition.Time.ToString("HH:mm"), a.Definition.OnTeamsMessage ? "New message" : Ui.Days(a.Definition),
                 _engine.State.Sessions.Any(s => s.Alarm.Id == a.Definition.Id) ? "Active" :
                     a.Definition.Enabled ? "Enabled" : "Disabled")).ToArray();
         _list.ItemsSource = rows;
@@ -326,7 +354,7 @@ internal sealed class MainWindow : Window
     }
     private void Change(AlarmDefinition a)
     {
-        try { _engine.Upsert(a, DateTimeOffset.UtcNow, TimeZoneInfo.Local); Save(); RefreshList(); }
+        try { _engine.Upsert(a, DateTimeOffset.UtcNow, TimeZoneInfo.Local); Save(); RefreshList(); UpdateTeamsMonitor(); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message); }
     }
     private void Toggle()
@@ -338,7 +366,7 @@ internal sealed class MainWindow : Window
         if (Selected() is not { } a) return;
         if (MessageBox.Show(this, "Delete " + a.Name + "?", Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         if (!_engine.Remove(a.Id)) { MessageBox.Show(this, "Stop the active alarm first."); return; }
-        Save(); RefreshList();
+        Save(); RefreshList(); UpdateTeamsMonitor();
     }
     private void OpenSettings()
     {
@@ -353,16 +381,21 @@ internal sealed class MainWindow : Window
             else key.DeleteValue("BadWolfAlarm", false);
         }
         catch { MessageBox.Show(this, "Windows startup setting could not be updated."); return; }
+        var old = _data.Settings;
         _data.Settings = dlg.Result;
         Save(); ApplyTheme(this); if (_ringWindow != null) ApplyTheme(_ringWindow);
         StartTelegram();
+        UpdateTeamsMonitor(old.TeamsEnabled != dlg.Result.TeamsEnabled ||
+            old.TeamsIncludeGroupChats != dlg.Result.TeamsIncludeGroupChats ||
+            old.TeamsClientId != dlg.Result.TeamsClientId || old.TeamsTenantId != dlg.Result.TeamsTenantId ||
+            old.TeamsAccountId != dlg.Result.TeamsAccountId);
     }
     private void Exit()
     {
         if (_engine.State.Sessions.Count > 0 && MessageBox.Show(
             "An alarm is still active. Exit anyway? It will resume when the application is restarted.",
             Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        Save(); _exit = true; _timer.Stop(); _telegram?.Dispose();
+        Save(); _exit = true; _timer.Stop(); _telegram?.Dispose(); ++_teamsGeneration; _teams?.Dispose();
         foreach (var audio in _audio.Values) audio.Dispose();
         _wake.Dispose(); WakeTimer.KeepAwake(false);
         _tray.Visible = false; _tray.Dispose(); _trayIcon.Dispose();

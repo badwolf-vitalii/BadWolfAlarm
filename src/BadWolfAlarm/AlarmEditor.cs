@@ -38,8 +38,12 @@ internal sealed class AlarmEditor : Window
             section.Children.Add(Ui.Label(label));
             section.Children.Add(field);
         }
-        var schedule = Ui.Section(p, "Schedule");
+        var schedule = Ui.Section(p, "Trigger");
         var name = Ui.Field(a.Name); Add(schedule, "Name", name);
+        var teams = new CheckBox { Name = "OnTeamsMessage", Content = "Ring on a new Microsoft Teams message", IsChecked = a.OnTeamsMessage, Margin = new Thickness(0,8,0,8) };
+        schedule.Children.Add(teams);
+        var teamsHelp = Ui.Label("Connect your work or school account in Settings (F10). This alarm stays enabled after Stop.");
+        schedule.Children.Add(teamsHelp);
         var time = Ui.Field(a.Time.ToString("HH:mm")); time.FontSize = 26; time.FontWeight = FontWeights.SemiBold;
         var date = new DatePicker { SelectedDate = a.Date.ToDateTime(TimeOnly.MinValue), VerticalAlignment = VerticalAlignment.Center };
         var when = new Grid();
@@ -56,7 +60,18 @@ internal sealed class AlarmEditor : Window
             dayChecks[i] = new CheckBox { Content = ((DayOfWeek)i).ToString()[..3], IsChecked = (a.Days & (1 << i)) != 0, Margin = new Thickness(0,6,12,6) };
             days.Children.Add(dayChecks[i]);
         }
-        Add(schedule, "Repeat days (none = one-time)", days);
+        var repeat = new StackPanel();
+        Add(repeat, "Repeat days (none = one-time)", days);
+        schedule.Children.Add(repeat);
+        void UpdateTrigger()
+        {
+            bool isTeams = teams.IsChecked == true;
+            when.Visibility = repeat.Visibility = isTeams ? Visibility.Collapsed : Visibility.Visible;
+            teamsHelp.Visibility = isTeams ? Visibility.Visible : Visibility.Collapsed;
+        }
+        teams.Checked += (_, _) => UpdateTrigger();
+        teams.Unchecked += (_, _) => UpdateTrigger();
+        UpdateTrigger();
         var enabled = new CheckBox { Content = "Alarm enabled", IsChecked = a.Enabled, Margin = new Thickness(0,10,0,0) };
         schedule.Children.Add(enabled);
 
@@ -99,19 +114,21 @@ internal sealed class AlarmEditor : Window
         actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
         var save = Ui.Button("Save alarm", () =>
         {
-            if (!TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ||
-                !int.TryParse(snooze.Text, out int m) || m < 1 || m > 120 || date.SelectedDate is null || string.IsNullOrWhiteSpace(name.Text))
-            { MessageBox.Show(this, "Enter a name, valid date/time (HH:mm), and snooze between 1 and 120 minutes."); return; }
+            bool onTeams = teams.IsChecked == true;
+            var t = a.Time;
+            if ((!onTeams && (!TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) || date.SelectedDate is null)) ||
+                !int.TryParse(snooze.Text, out int m) || m < 1 || m > 120 || string.IsNullOrWhiteSpace(name.Text))
+            { MessageBox.Show(this, "Enter a name, valid date/time for a scheduled alarm, and snooze between 1 and 120 minutes."); return; }
             if (!int.TryParse(telegramSilence.Text, out int remoteMinutes) || !TelegramSilence.IsValid(remoteMinutes))
             {
                 MessageBox.Show(this, $"Enter a Telegram silence between {TelegramSilence.MinMinutes} and {TelegramSilence.MaxMinutes} minutes.");
                 telegramSilence.Focus(); telegramSilence.SelectAll(); return;
             }
             int mask = Enumerable.Range(0,7).Where(i => dayChecks[i].IsChecked == true).Sum(i => 1 << i);
-            var result = a with { Name = name.Text.Trim(), Time = t, Date = DateOnly.FromDateTime(date.SelectedDate.Value), Days = mask,
+            var result = a with { Name = name.Text.Trim(), OnTeamsMessage = onTeams, Time = t, Date = onTeams ? a.Date : DateOnly.FromDateTime(date.SelectedDate!.Value), Days = mask,
                 SoundPath = sound.Text.Trim(), OutputDevice = devices.SelectedValue as string ?? "", Volume = (int)volume.Value, FadeIn = fade.IsChecked == true,
                 SnoozeMinutes = m, Telegram = telegram.IsChecked == true, TelegramSilenceMinutes = remoteMinutes, Enabled = enabled.IsChecked == true };
-            if (result.Enabled && AlarmSchedule.Next(result, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is null)
+            if (result.Enabled && !result.OnTeamsMessage && AlarmSchedule.Next(result, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is null)
             { MessageBox.Show(this, "Select a future time."); return; }
             Result = result; DialogResult = true;
         }, "PrimaryButton");

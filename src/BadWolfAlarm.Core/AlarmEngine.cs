@@ -3,6 +3,7 @@ namespace BadWolfAlarm.Core;
 public sealed record AlarmDefinition
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public bool OnTeamsMessage { get; init; }
     public string Name { get; init; } = "Alarm";
     public TimeOnly Time { get; init; } = new(7, 0);
     public DateOnly Date { get; init; } = DateOnly.FromDateTime(DateTime.Today);
@@ -53,7 +54,7 @@ public static class AlarmSchedule
 {
     public static DateTimeOffset? Next(AlarmDefinition alarm, DateTimeOffset after, TimeZoneInfo zone)
     {
-        if (!alarm.Enabled) return null;
+        if (!alarm.Enabled || alarm.OnTeamsMessage) return null;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(after, zone).DateTime);
         if (alarm.Days == 0)
         {
@@ -94,7 +95,7 @@ public sealed class AlarmEngine(AlarmState state)
         if (State.Sessions.Any(s => s.Alarm.Id == definition.Id))
             throw new InvalidOperationException("Stop the active alarm first.");
         var next = AlarmSchedule.Next(definition, now, zone);
-        if (definition.Enabled && next is null)
+        if (definition.Enabled && !definition.OnTeamsMessage && next is null)
             throw new ArgumentException("Choose a future date/time or repeat days.");
         State.Alarms.RemoveAll(a => a.Definition.Id == definition.Id);
         State.Alarms.Add(new(definition, next));
@@ -113,7 +114,7 @@ public sealed class AlarmEngine(AlarmState state)
         for (int i = 0; i < State.Alarms.Count; i++)
         {
             var a = State.Alarms[i];
-            if (!a.Definition.Enabled || (a.NextUtc is { } due && due <= now)) continue;
+            if (!a.Definition.Enabled || a.Definition.OnTeamsMessage || (a.NextUtc is { } due && due <= now)) continue;
             var next = AlarmSchedule.Next(a.Definition, now, zone);
             if (a.NextUtc != next) { State.Alarms[i] = a with { NextUtc = next }; changed = true; }
         }
@@ -136,7 +137,7 @@ public sealed class AlarmEngine(AlarmState state)
         for (int i = 0; i < State.Alarms.Count; i++)
         {
             var item = State.Alarms[i];
-            if (!item.Definition.Enabled || item.NextUtc is not { } due || due > now) continue;
+            if (!item.Definition.Enabled || item.Definition.OnTeamsMessage || item.NextUtc is not { } due || due > now) continue;
             var alarm = item.Definition;
             // Do not start a second session for the same alarm while it awaits confirmation.
             if (now - due <= MissedWindow && !State.Sessions.Any(s => s.Alarm.Id == alarm.Id))
@@ -148,6 +149,23 @@ public sealed class AlarmEngine(AlarmState state)
             var next = AlarmSchedule.Next(alarm, now, zone);
             State.Alarms[i] = new(alarm with { Enabled = next is not null }, next);
             changed = true;
+        }
+        return events;
+    }
+
+    // A Teams alarm is reusable: it has no scheduled occurrence and does not
+    // interrupt a ringing or snoozed session. A later message can rearm it.
+    public IReadOnlyList<AlarmEvent> TriggerTeamsMessage(DateTimeOffset now)
+    {
+        var events = new List<AlarmEvent>();
+        foreach (var item in State.Alarms)
+        {
+            var alarm = item.Definition;
+            if (!alarm.Enabled || !alarm.OnTeamsMessage || State.Sessions.Any(s => s.Alarm.Id == alarm.Id))
+                continue;
+            var session = new AlarmSession(Guid.NewGuid(), alarm, Guid.NewGuid(), now, null);
+            State.Sessions.Add(session);
+            events.Add(new(AlarmEventKind.Ringing, session));
         }
         return events;
     }

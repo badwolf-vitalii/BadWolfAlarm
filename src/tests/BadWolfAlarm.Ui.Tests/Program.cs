@@ -17,6 +17,12 @@ internal static class Program
         Check(Descendants(customEditor).OfType<TextBox>().Single(t => t.Name == "TelegramSilenceMinutes").Text == "12",
             "editing an alarm displays its saved Telegram silence");
         customEditor.Close();
+        Check(Descendants(editor).OfType<CheckBox>().Single(x => x.Name == "OnTeamsMessage").IsChecked == false,
+            "scheduled alarms remain the default");
+        var teamsEditor = new AlarmEditor(new BadWolfAlarm.Core.AlarmDefinition { OnTeamsMessage = true });
+        Check(Descendants(teamsEditor).OfType<CheckBox>().Single(x => x.Name == "OnTeamsMessage").IsChecked == true,
+            "Teams trigger restored when editing");
+        teamsEditor.Close();
         var combo = Descendants(editor).OfType<ComboBox>().Single();
         Check(!combo.IsEditable, "audio output is a selection-only field");
         Check(combo.SelectedValue as string == "", "Windows default is a real selection");
@@ -58,6 +64,12 @@ internal static class Program
         Check(Descendants(disabledSettings).OfType<CheckBox>().Single(x => x.Name == "DismissScreenSaver").IsChecked == false,
             "saved disabled screen saver checkbox restored");
         disabledSettings.Close();
+        Check(Descendants(settings).OfType<CheckBox>().Single(x => x.Name == "TeamsEnabled").IsChecked == false,
+            "Teams monitoring disabled by default");
+        Check(Descendants(settings).OfType<CheckBox>().Single(x => x.Name == "TeamsIncludeGroupChats").IsChecked == false,
+            "group chats are opt-in");
+        Check(!TeamsMonitor.ValidIds("invalid", "invalid") &&
+            TeamsMonitor.ValidIds(Guid.NewGuid().ToString(), Guid.NewGuid().ToString()), "Teams registration validation");
         Ui.Theme(settings, true);
         Check(Descendants(settings).OfType<PasswordBox>().Count() == 1, "settings token field");
         Check(editor.Result == null && settings.Result == null, "dialogs do not save until confirmed");

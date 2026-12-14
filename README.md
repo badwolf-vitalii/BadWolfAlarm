@@ -19,6 +19,7 @@ dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release
 - Multiple independent one-time or recurring alarms, selectable weekdays.
 - Custom audio files, output device, volume, optional 20-second fade-in, built-in fallback sound.
 - Local Stop and configurable local Snooze.
+- Optional Microsoft Teams message-triggered alarms for new personal chats, with opt-in group chats.
 - Telegram integration with a configurable remote silence (default: 2 minutes). Only Stop on the PC completes the current alarm occurrence.
 - System tray, Windows startup, light/dark theme, upcoming alarm countdown.
 - Optional dismissal of an active Windows screen saver when an alarm rings (enabled by default).
@@ -36,6 +37,21 @@ dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release
 ### Screen saver dismissal
 
 In Settings (F10) → Windows & startup, **Dismiss screen saver when an alarm rings** controls whether the application attempts to dismiss a running Windows screen saver at the start of each ringing cycle, including after local Snooze or Telegram silence. The option is enabled by default, including for existing installations, and can be disabled independently of the computer wake timer. This is best effort: Windows security, desktop access and simulated-input policy are respected; password protection and system screen saver settings are not changed. Test the behavior with your actual screen saver. If Windows blocks dismissal, the alarm still rings normally.
+
+## Microsoft Teams message alarms
+
+This optional integration uses Microsoft Graph with your own work or school account. No Teams bot, hosted server, or client secret is needed.
+
+1. In [Microsoft Entra admin center](https://entra.microsoft.com), register a desktop application (single tenant for your organization), if permitted by your IT policy.
+2. In Authentication, add the **Mobile and desktop applications** platform with redirect URI `http://localhost`. Under API permissions, add Microsoft Graph **delegated** `User.Read` and `Chat.Read` (not application permissions). Grant consent if allowed; otherwise contact your administrator.
+3. Copy the Application (client) ID and Directory (tenant) ID into **Settings (F10) → Microsoft Teams**. Click **Sign in to Microsoft Teams**, complete the browser sign-in, enable monitoring and save.
+4. In **Add alarm**, check **Ring on a new Microsoft Teams message**, choose the sound, volume, snooze, Telegram behavior, and save. No date or time is needed. Enable **Include group chats** in Settings if desired.
+
+While BadWolfAlarm is running with an enabled message alarm, it checks new personal messages approximately every 15 seconds. Your own messages, system events, deleted messages and history from before monitoring starts are ignored. Group chats are opt-in; meeting chats and Teams channels are not monitored. Stop completes the current session but leaves the message alarm enabled for the next incoming message. Additional messages detected while it rings or is snoozed do not start extra sessions or cancel silence. Multiple new messages in one poll are coalesced. The usual local Stop, Snooze, Telegram silence and screen saver behavior apply.
+
+Microsoft sign-in tokens are stored encrypted with Windows DPAPI for the current Windows user under `%LOCALAPPDATA%/BadWolfAlarm/Teams`. Message bodies and sender names are not saved or sent to Telegram. Disconnecting or disabling monitoring stops Graph requests; to remove cached credentials, exit the app and delete its Teams cache folder. No Microsoft account password is stored by BadWolfAlarm.
+
+The PC must be awake, connected to the internet, and BadWolfAlarm must be running (the tray is sufficient). Microsoft Graph indexing, throttling, network or organization policies may delay or prevent detection; this is not a guaranteed real-time emergency alert. Existing messages at startup do not trigger the alarm. The monitoring status appears in the main window.
 
 ## Telegram setup
 
