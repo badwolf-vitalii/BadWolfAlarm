@@ -55,7 +55,7 @@ internal sealed class AlarmEditor : Window
         appSelection.Children.Add(appLabel);
         appSelection.Children.Add(Ui.Button("Choose application…", () =>
         {
-            var picker = new NotificationAppPicker(appId) { Owner = this };
+            var picker = new NotificationAppPicker(appId, appName) { Owner = this };
             Ui.Theme(picker, Resources["WindowBrush"] is System.Windows.Media.SolidColorBrush brush && brush.Color.R < 100);
             if (picker.ShowDialog() != true || picker.Result is not { } choice) return;
             appId = choice.Id; appName = choice.Name; appLabel.Text = appName;

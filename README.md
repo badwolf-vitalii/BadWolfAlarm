@@ -63,10 +63,10 @@ The script does not change Windows security policies, create certificates or ins
 
 ### Configure an alarm
 
-1. Receive a notification from the desired application (e.g. Microsoft Teams) and leave it in Windows Notification Center (Win+N on Windows 11).
-2. In BadWolfAlarm, select **Add alarm → Application notification (Windows) → Choose application…**.
-3. Click **Request access**, allow notification access in the Windows permission dialog, and select the source application. If necessary, receive a fresh notification and click Refresh.
-4. Save the alarm with your preferred sound, volume, Snooze and Telegram options. Keep BadWolfAlarm running in the tray.
+1. In BadWolfAlarm, select **Add alarm → Application notification (Windows) → Choose application…**.
+2. Click **Request access** and allow notification access in the Windows permission dialog.
+3. Search for the desired application (e.g. Microsoft Teams). The list includes Start menu applications and actual notification sources, so no existing notification is needed to configure an alarm. Select the app and save.
+4. Keep BadWolfAlarm running in the tray. If an app uses a different identity for its notifications, select the entry marked **notification detected** once a real notification arrives and click Refresh. The actual notification identity takes precedence over the installed-app entry with the same ID.
 
 The alarm matches the exact Windows application identity, not a notification's title or text. Any new notification from the selected application (including calls, meeting reminders or other notifications from Teams) can trigger it. Existing notifications at arming time, dismissals and repeated snapshots are ignored. New notifications while the alarm is ringing or snoozed do not create extra sessions; after Stop, the alarm remains enabled for the next new notification. Notification bodies are never read, stored, forwarded or dismissed. The app uses the Windows notification-change event when available and checks current notifications every two seconds as a fallback. Notifications which never reach the Windows notification center, are suppressed, or disappear before observation may not be detected. The computer must be awake and the application running. Revoking the Windows permission stops detection; the application does not attempt to bypass restrictions.
 
