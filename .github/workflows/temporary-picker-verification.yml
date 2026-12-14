@@ -1,0 +1,18 @@
+name: Temporary notification picker verification
+on:
+  push:
+    branches: [verify/notification-picker-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build src/BadWolfAlarm.sln -c Release
+      - run: dotnet run --project src/tests/BadWolfAlarm.Core.Tests -c Release --no-build
+      - run: dotnet run --project src/tests/BadWolfAlarm.Ui.Tests -c Release --no-build
