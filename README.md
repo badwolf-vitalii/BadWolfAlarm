@@ -59,6 +59,8 @@ For local development, only if Developer Mode and loose package registration are
 powershell -NoProfile -File .\src\packaging\Build-NotificationPackage.ps1 -RegisterForDevelopment
 ```
 
+Close BadWolfAlarm with **Exit** in the system tray before running the development registration command. Each new development registration uses a higher MSIX revision if the same project version is already installed (e.g. 0.2.1.0 → 0.2.1.1), without changing the app's displayed version. The script verifies the registered version and folder before reporting success. Regular signed/unsigned package builds retain the project version. No uninstall is required for a normal development update.
+
 The script does not change Windows security policies, create certificates or install trust roots. If package installation or notification access is blocked, ask your administrator. Back up your existing settings before switching to a packaged installation (Windows may use package-specific AppData); exit the unpackaged program from the tray and disable its old startup entry before running the packaged edition. Start **BadWolfAlarm** from the Start menu, not by opening the original unpackaged EXE. The packaged edition uses a Windows StartupTask rather than the unpackaged Run registry entry.
 
 ### Configure an alarm
