@@ -40,10 +40,28 @@ internal sealed class AlarmEditor : Window
         }
         var schedule = Ui.Section(p, "Trigger");
         var name = Ui.Field(a.Name); Add(schedule, "Name", name);
-        var teams = new CheckBox { Name = "OnTeamsMessage", Content = "Ring on a new Microsoft Teams message", IsChecked = a.OnTeamsMessage, Margin = new Thickness(0,8,0,8) };
+        var teams = new CheckBox { Name = "OnTeamsMessage", Content = "Microsoft Teams message (Graph API)", IsChecked = a.OnTeamsMessage && !a.OnApplicationNotification, Margin = new Thickness(0,8,0,8) };
         schedule.Children.Add(teams);
         var teamsHelp = Ui.Label("Connect your work or school account in Settings (F10). This alarm stays enabled after Stop.");
         schedule.Children.Add(teamsHelp);
+        var appTrigger = new CheckBox { Name = "OnApplicationNotification", Content = "Application notification (Windows)", IsChecked = a.OnApplicationNotification, Margin = new Thickness(0,8,0,8) };
+        schedule.Children.Add(appTrigger);
+        var appId = a.NotificationAppId;
+        var appName = a.NotificationAppName;
+        var appSelection = new StackPanel();
+        var appLabel = Ui.Label(string.IsNullOrWhiteSpace(appId) ? "No application selected." :
+            (string.IsNullOrWhiteSpace(appName) ? appId : appName));
+        appLabel.Name = "NotificationApplication";
+        appSelection.Children.Add(appLabel);
+        appSelection.Children.Add(Ui.Button("Choose application…", () =>
+        {
+            var picker = new NotificationAppPicker(appId) { Owner = this };
+            Ui.Theme(picker, Resources["WindowBrush"] is System.Windows.Media.SolidColorBrush brush && brush.Color.R < 100);
+            if (picker.ShowDialog() != true || picker.Result is not { } choice) return;
+            appId = choice.Id; appName = choice.Name; appLabel.Text = appName;
+        }));
+        appSelection.Children.Add(Ui.Label("Select the source of a Windows notification. No Microsoft account or chat access is required. Any notification from that source can ring the alarm."));
+        schedule.Children.Add(appSelection);
         var time = Ui.Field(a.Time.ToString("HH:mm")); time.FontSize = 26; time.FontWeight = FontWeights.SemiBold;
         var date = new DatePicker { SelectedDate = a.Date.ToDateTime(TimeOnly.MinValue), VerticalAlignment = VerticalAlignment.Center };
         var when = new Grid();
@@ -66,11 +84,15 @@ internal sealed class AlarmEditor : Window
         void UpdateTrigger()
         {
             bool isTeams = teams.IsChecked == true;
-            when.Visibility = repeat.Visibility = isTeams ? Visibility.Collapsed : Visibility.Visible;
+            bool isApp = appTrigger.IsChecked == true;
+            when.Visibility = repeat.Visibility = isTeams || isApp ? Visibility.Collapsed : Visibility.Visible;
             teamsHelp.Visibility = isTeams ? Visibility.Visible : Visibility.Collapsed;
+            appSelection.Visibility = isApp ? Visibility.Visible : Visibility.Collapsed;
         }
-        teams.Checked += (_, _) => UpdateTrigger();
+        teams.Checked += (_, _) => { appTrigger.IsChecked = false; UpdateTrigger(); };
         teams.Unchecked += (_, _) => UpdateTrigger();
+        appTrigger.Checked += (_, _) => { teams.IsChecked = false; UpdateTrigger(); };
+        appTrigger.Unchecked += (_, _) => UpdateTrigger();
         UpdateTrigger();
         var enabled = new CheckBox { Content = "Alarm enabled", IsChecked = a.Enabled, Margin = new Thickness(0,10,0,0) };
         schedule.Children.Add(enabled);
@@ -114,9 +136,13 @@ internal sealed class AlarmEditor : Window
         actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
         var save = Ui.Button("Save alarm", () =>
         {
-            bool onTeams = teams.IsChecked == true;
+            bool onApp = appTrigger.IsChecked == true;
+            bool onTeams = teams.IsChecked == true && !onApp;
+            bool eventTriggered = onTeams || onApp;
+            if (onApp && string.IsNullOrWhiteSpace(appId))
+            { MessageBox.Show(this, "Choose a Windows notification application first."); return; }
             var t = a.Time;
-            if ((!onTeams && (!TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) || date.SelectedDate is null)) ||
+            if ((!eventTriggered && (!TimeOnly.TryParseExact(time.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) || date.SelectedDate is null)) ||
                 !int.TryParse(snooze.Text, out int m) || m < 1 || m > 120 || string.IsNullOrWhiteSpace(name.Text))
             { MessageBox.Show(this, "Enter a name, valid date/time for a scheduled alarm, and snooze between 1 and 120 minutes."); return; }
             if (!int.TryParse(telegramSilence.Text, out int remoteMinutes) || !TelegramSilence.IsValid(remoteMinutes))
@@ -125,10 +151,11 @@ internal sealed class AlarmEditor : Window
                 telegramSilence.Focus(); telegramSilence.SelectAll(); return;
             }
             int mask = Enumerable.Range(0,7).Where(i => dayChecks[i].IsChecked == true).Sum(i => 1 << i);
-            var result = a with { Name = name.Text.Trim(), OnTeamsMessage = onTeams, Time = t, Date = onTeams ? a.Date : DateOnly.FromDateTime(date.SelectedDate!.Value), Days = mask,
+            var result = a with { Name = name.Text.Trim(), OnTeamsMessage = onTeams, NotificationAppId = onApp ? appId : "", NotificationAppName = onApp ? appName : "",
+                Time = t, Date = eventTriggered ? a.Date : DateOnly.FromDateTime(date.SelectedDate!.Value), Days = mask,
                 SoundPath = sound.Text.Trim(), OutputDevice = devices.SelectedValue as string ?? "", Volume = (int)volume.Value, FadeIn = fade.IsChecked == true,
                 SnoozeMinutes = m, Telegram = telegram.IsChecked == true, TelegramSilenceMinutes = remoteMinutes, Enabled = enabled.IsChecked == true };
-            if (result.Enabled && !result.OnTeamsMessage && AlarmSchedule.Next(result, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is null)
+            if (result.Enabled && !result.IsEventTriggered && AlarmSchedule.Next(result, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is null)
             { MessageBox.Show(this, "Select a future time."); return; }
             Result = result; DialogResult = true;
         }, "PrimaryButton");

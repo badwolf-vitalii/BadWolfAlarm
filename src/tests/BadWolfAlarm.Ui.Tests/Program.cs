@@ -23,6 +23,19 @@ internal static class Program
         Check(Descendants(teamsEditor).OfType<CheckBox>().Single(x => x.Name == "OnTeamsMessage").IsChecked == true,
             "Teams trigger restored when editing");
         teamsEditor.Close();
+        var appEditor = new AlarmEditor(new BadWolfAlarm.Core.AlarmDefinition { NotificationAppId = "Teams!App", NotificationAppName = "Microsoft Teams" });
+        var appTrigger = Descendants(appEditor).OfType<CheckBox>().Single(x => x.Name == "OnApplicationNotification");
+        var graphTrigger = Descendants(appEditor).OfType<CheckBox>().Single(x => x.Name == "OnTeamsMessage");
+        Check(appTrigger.IsChecked == true && graphTrigger.IsChecked == false,
+            "application notification trigger restored independently of Graph");
+        Check(Descendants(appEditor).OfType<TextBlock>().Single(x => x.Name == "NotificationApplication").Text == "Microsoft Teams",
+            "selected notification app restored");
+        graphTrigger.IsChecked = true;
+        Check(appTrigger.IsChecked == false, "Graph and application triggers are mutually exclusive");
+        appTrigger.IsChecked = true;
+        Check(graphTrigger.IsChecked == false, "application trigger excludes Graph");
+        appEditor.Close();
+        Check(!WindowsNotificationAccess.HasPackageIdentity, "unpackaged smoke tests do not require notification permission");
         var combo = Descendants(editor).OfType<ComboBox>().Single();
         Check(!combo.IsEditable, "audio output is a selection-only field");
         Check(combo.SelectedValue as string == "", "Windows default is a real selection");

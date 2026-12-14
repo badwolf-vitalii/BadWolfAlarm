@@ -145,4 +145,37 @@ Check(cursor.Read("chat", Message("other", due), "self") is null &&
 cursor.Complete(due.AddMinutes(1), []);
 Check(cursor.Read("chat", Message("other", due.AddSeconds(2), "2"), "self") is not null,
     "overlap catches late-arriving messages");
+var notificationAlarm = alarm with { Id = Guid.NewGuid(), NotificationAppId = "MSTeams!App", NotificationAppName = "Microsoft Teams" };
+var notificationEngine = new AlarmEngine(new());
+notificationEngine.Upsert(notificationAlarm, start, zone);
+notificationEngine.Upsert(teamAlarm, start, zone);
+Check(notificationAlarm.IsEventTriggered && notificationAlarm.TriggerLabel == "Microsoft Teams" && notificationEngine.NextWakeUtc is null,
+    "application trigger has no scheduled time");
+Check(notificationEngine.TriggerApplicationNotification("different-app", due).Count == 0,
+    "notifications match exact application identity");
+var notifSession = notificationEngine.TriggerApplicationNotification("msteams!app", due).Single().Session;
+Check(notifSession.Alarm.Id == notificationAlarm.Id, "only matching notification alarm rings");
+notificationEngine.SnoozeLocally(notifSession.Id, due);
+Check(notificationEngine.TriggerApplicationNotification("MSTeams!App", due).Count == 0,
+    "notifications do not interrupt snooze");
+notificationEngine.StopLocally(notifSession.Id);
+Check(notificationEngine.TriggerApplicationNotification("MSTeams!App", due.AddMinutes(1)).Count == 1,
+    "Stop rearms notification alarm");
+Check(notificationEngine.TriggerTeamsMessage(due).Single().Session.Alarm.Id == teamAlarm.Id,
+    "Graph and Windows notification triggers are independent");
+var restoredNotification = JsonSerializer.Deserialize<AlarmDefinition>(JsonSerializer.Serialize(notificationAlarm))!;
+Check(restoredNotification.NotificationAppId == notificationAlarm.NotificationAppId && restoredNotification.OnApplicationNotification,
+    "application identity survives serialization");
+Check(!legacy.IsEventTriggered, "legacy scheduled alarms unchanged");
+
+var notificationCursor = new NotificationCursor(start);
+var oldNotification = new ApplicationNotification("MSTeams!App", "Microsoft Teams", 1, start.AddSeconds(-1));
+var newNotification = oldNotification with { Id = 2, CreatedUtc = due };
+var otherNotification = newNotification with { AppId = "Discord", Id = 2 };
+Check(notificationCursor.Observe(due, [oldNotification, newNotification, otherNotification, newNotification]).Count == 2,
+    "only newly observed applications are emitted");
+Check(notificationCursor.Observe(due.AddSeconds(1), [oldNotification, newNotification]).Count == 0,
+    "repeated snapshots and dismissals do not trigger");
+Check(notificationCursor.Observe(due.AddSeconds(2), [newNotification with { CreatedUtc = due.AddSeconds(2) }]).Count == 1,
+    "reused notification ID with new creation time is detected");
 Console.WriteLine("All scheduler checks passed.");

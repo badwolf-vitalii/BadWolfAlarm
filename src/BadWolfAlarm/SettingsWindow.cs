@@ -33,6 +33,17 @@ internal sealed class SettingsWindow : Window
         var wake = Check(general, "Wake computer for alarms (if Windows supports it)", original.WakeComputer);
         var saver = Check(general, "Dismiss screen saver when an alarm rings", original.DismissScreenSaver);
         saver.Name = "DismissScreenSaver";
+        var notifications = Ui.Section(p, "Windows notifications", "Application notification alarms use Windows notification access, without a Microsoft account registration.");
+        var notificationStatus = Ui.Label(WindowsNotificationAccess.HasPackageIdentity
+            ? "Packaged installation detected. Request permission when choosing an application."
+            : "This is the unpackaged EXE. See README for the notification-enabled MSIX installation.");
+        notifications.Children.Add(notificationStatus);
+        if (WindowsNotificationAccess.HasPackageIdentity)
+            notifications.Children.Add(Ui.Button("Request notification access", async () =>
+            {
+                try { notificationStatus.Text = WindowsNotificationAccess.Describe(await WindowsNotificationAccess.RequestAsync()); }
+                catch { notificationStatus.Text = "Unable to request access. Check Windows privacy settings and organization policy."; }
+            }));
         var bot = Ui.Section(p, "Telegram", "Control the current sound from Telegram. Set the remote silence duration in each alarm (default: 2 minutes).");
         var enable = Check(bot, "Enable Telegram bot", original.TelegramEnabled);
         bot.Children.Add(Ui.Label("Bot token (from @BotFather)"));

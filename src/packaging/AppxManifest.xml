@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="BadWolf.BadWolfAlarm" Publisher="CN=BadWolfAlarm" Version="0.2.1.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>BadWolfAlarm</DisplayName>
+    <PublisherDisplayName>Bad Wolf</PublisherDisplayName>
+    <Description>Windows desktop alarm clock</Description>
+    <Logo>PackageAssets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Applications>
+    <Application Id="BadWolfAlarm" Executable="BadWolfAlarm.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="BadWolfAlarm" Description="Windows desktop alarm clock"
+                          BackgroundColor="transparent" Square150x150Logo="PackageAssets\Square150x150Logo.png"
+                          Square44x44Logo="PackageAssets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="BadWolfAlarm.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="BadWolfAlarmStartup" Enabled="false" DisplayName="BadWolfAlarm" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <uap3:Capability Name="userNotificationListener" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

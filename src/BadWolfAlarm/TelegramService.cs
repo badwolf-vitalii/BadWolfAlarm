@@ -167,7 +167,7 @@ internal sealed class TelegramService : IDisposable
                             var response = await Api("sendMessage", new
                             {
                                 chat_id = user,
-                                text = "Alarm: " + s.Alarm.Name + "\n" + (s.Alarm.OnTeamsMessage ? "New Microsoft Teams message" : s.Alarm.Time.ToString("HH:mm")) +
+                                text = "Alarm: " + s.Alarm.Name + "\n" + s.Alarm.TriggerLabel +
                                     "\nRinging. Remote silence lasts " + TelegramSilence.Describe(s.Alarm) + ". Stop on the PC to finish.",
                                 reply_markup = new { inline_keyboard = new[] { new[] {
                                     new { text = "Silence for " + TelegramSilence.Describe(s.Alarm), callback_data = "mute:" + s.RingToken.ToString("N") }
