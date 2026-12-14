@@ -36,6 +36,24 @@ internal static class Program
         Check(graphTrigger.IsChecked == false, "application trigger excludes Graph");
         appEditor.Close();
         Check(!WindowsNotificationAccess.HasPackageIdentity, "unpackaged smoke tests do not require notification permission");
+        var installedTeams = new NotificationAppPicker.Choice("MSTeams!App", "Teams");
+        var confirmedTeams = new NotificationAppPicker.Choice("msteams!app", "Microsoft Teams", true);
+        var installedDiscord = new NotificationAppPicker.Choice("Discord", "Discord");
+        var previousChoice = new NotificationAppPicker.Choice("OldApp", "Previously selected");
+        var merged = NotificationAppPicker.Merge([installedTeams, installedDiscord], [confirmedTeams], previousChoice);
+        Check(merged.Length == 3 && merged.Single(c => c.Confirmed).Name == "Microsoft Teams",
+            "installed and observed applications are merged by exact case-insensitive ID");
+        Check(merged.Any(c => c.Id == "Discord") && merged.Any(c => c.Id == "OldApp"),
+            "apps without notifications and saved selection remain available");
+        Check(NotificationAppPicker.Merge([installedTeams], [], null).Single().Id == "MSTeams!App",
+            "Teams selectable without receiving any notifications");
+        Check(NotificationAppPicker.Matches(confirmedTeams, " TEAMS ") &&
+            NotificationAppPicker.Matches(confirmedTeams, "!App") &&
+            !NotificationAppPicker.Matches(confirmedTeams, "Discord"), "search by name or application identity");
+        var picker = new NotificationAppPicker("");
+        Check(Descendants(picker).OfType<TextBox>().Any(x => x.Name == "NotificationApplicationFilter"),
+            "notification application picker includes search");
+        picker.Close();
         var combo = Descendants(editor).OfType<ComboBox>().Single();
         Check(!combo.IsEditable, "audio output is a selection-only field");
         Check(combo.SelectedValue as string == "", "Windows default is a real selection");

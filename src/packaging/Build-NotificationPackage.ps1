@@ -24,6 +24,18 @@ $signTool = Join-Path $sdk.FullName 'x64\signtool.exe'
 $version = [version]($projectXml.Project.PropertyGroup.Version)
 $packageVersion = '{0}.{1}.{2}.{3}' -f $version.Major, $version.Minor, [Math]::Max(0,$version.Build), [Math]::Max(0,$version.Revision)
 [xml]$manifest = Get-Content (Join-Path $PSScriptRoot 'AppxManifest.xml') -Raw
+if ($RegisterForDevelopment) {
+    . (Join-Path $PSScriptRoot 'DevelopmentPackageVersion.ps1')
+    if (Get-Process BadWolfAlarm -ErrorAction SilentlyContinue) {
+        throw 'Close BadWolfAlarm using Exit in the system tray before registering a new build.'
+    }
+    $installed = Get-AppxPackage -Name $manifest.Package.Identity.Name | Where-Object {
+        $_.Publisher -eq $manifest.Package.Identity.Publisher -and $_.Architecture -eq 'X64'
+    } | Sort-Object Version -Descending | Select-Object -First 1
+    $installedVersion = if ($installed) { [version]$installed.Version } else { $null }
+    $packageVersion = (Get-DevelopmentPackageVersion -BaseVersion ([version]$packageVersion) -InstalledVersion $installedVersion).ToString()
+    Write-Host "Development MSIX version: $packageVersion"
+}
 $manifest.Package.Identity.Version = $packageVersion
 if ($CertificateThumbprint) {
     $cert = Get-Item "Cert:\CurrentUser\My\$CertificateThumbprint"
@@ -71,5 +83,15 @@ if ($CertificateThumbprint) {
 if ($RegisterForDevelopment) {
     # Explicit opt-in; this does not change device policy or enable Developer Mode.
     Add-AppxPackage -Register $manifestPath
+    $expectedLocation = (Resolve-Path -LiteralPath $layout).Path.TrimEnd('\')
+    $registered = Get-AppxPackage -Name $manifest.Package.Identity.Name | Where-Object {
+        $_.Publisher -eq $manifest.Package.Identity.Publisher -and $_.Architecture -eq 'X64' -and
+        [version]$_.Version -eq [version]$packageVersion
+    } | Select-Object -First 1
+    if (-not $registered -or $registered.InstallLocation.TrimEnd('\') -ne $expectedLocation) {
+        throw "Windows did not register the new build at $expectedLocation. Check Get-AppxPackage before launching."
+    }
+    Write-Host "Registered version: $($registered.Version)"
+    Write-Host "Registered location: $($registered.InstallLocation)"
     Write-Host 'Launch BadWolfAlarm from the Start menu. Keep the registered layout directory.'
 }

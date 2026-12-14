@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,24 +10,42 @@ namespace BadWolfAlarm;
 
 internal sealed class NotificationAppPicker : Window
 {
-    internal sealed record Choice(string Id, string Name)
+    internal sealed record Choice(string Id, string Name, bool Confirmed = false)
     {
-        public string Label => Name + " — " + Id;
+        public string Label => Name + " — " + Id + (Confirmed ? " (notification detected)" : "");
     }
+
+    // A real notification is authoritative if the same AUMID occurs in the Start menu.
+    internal static Choice[] Merge(IEnumerable<Choice> installed, IEnumerable<Choice> observed, Choice? previous)
+    {
+        var choices = new Dictionary<string, Choice>(StringComparer.OrdinalIgnoreCase);
+        if (previous != null && !string.IsNullOrWhiteSpace(previous.Id)) choices[previous.Id] = previous;
+        foreach (var item in installed.Concat(observed))
+            if (!string.IsNullOrWhiteSpace(item.Id)) choices[item.Id] = item;
+        return choices.Values.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    internal static bool Matches(Choice choice, string query) =>
+        choice.Name.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
+        choice.Id.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public Choice? Result { get; private set; }
 
-    public NotificationAppPicker(string previousId)
+    public NotificationAppPicker(string previousId, string previousName = "")
     {
         Title = "Choose notification application";
-        Width = 690; Height = 500; MinWidth = 460; MinHeight = 340;
+        Width = 740; Height = 580; MinWidth = 460; MinHeight = 340;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Ui.CancelOnEscape(this);
         var root = new DockPanel { Margin = new Thickness(20) };
         Content = root;
         var top = new StackPanel();
         top.Children.Add(Ui.Heading("Notification applications", 22));
-        top.Children.Add(Ui.Label("Receive a notification from the application you want (for example Teams), leave it in Windows Notification Center, then refresh. Only the application identity is used, not notification text."));
+        top.Children.Add(Ui.Label("Choose an installed application, even if it has no current notifications. Applications with a detected notification are marked."));
+        top.Children.Add(Ui.Label("Filter by application name or App ID"));
+        var filter = Ui.Field(""); filter.Name = "NotificationApplicationFilter";
+        top.Children.Add(filter);
         var status = Ui.Label("");
         top.Children.Add(status);
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
@@ -37,6 +56,20 @@ internal sealed class NotificationAppPicker : Window
         root.Children.Add(list);
         bool busy = false, closed = false;
         Closed += (_, _) => closed = true;
+        Choice[] choices = [];
+        string? selected = previousId;
+        var saved = string.IsNullOrWhiteSpace(previousId) ? null :
+            new Choice(previousId, string.IsNullOrWhiteSpace(previousName) ? previousId : previousName);
+
+        void ApplyFilter()
+        {
+            if (list.SelectedItem is Choice current) selected = current.Id;
+            var visible = choices.Where(c => Matches(c, filter.Text)).ToArray();
+            list.ItemsSource = visible;
+            list.SelectedItem = visible.FirstOrDefault(c => string.Equals(c.Id, selected, StringComparison.OrdinalIgnoreCase));
+            if (list.SelectedItem == null && visible.Length == 1) list.SelectedIndex = 0;
+        }
+        filter.TextChanged += (_, _) => ApplyFilter();
 
         async Task RefreshAsync(bool request)
         {
@@ -44,30 +77,42 @@ internal sealed class NotificationAppPicker : Window
             busy = true;
             try
             {
-                var access = request ? await WindowsNotificationAccess.RequestAsync() : WindowsNotificationAccess.Status();
+                status.Text = "Loading installed applications...";
+                var installed = InstalledNotificationApps.Read();
+                var observed = new List<Choice>();
+                string accessStatus;
+                try
+                {
+                    var access = request ? await WindowsNotificationAccess.RequestAsync() : WindowsNotificationAccess.Status();
+                    if (closed) return;
+                    accessStatus = WindowsNotificationAccess.Describe(access);
+                    if (access == UserNotificationListenerAccessStatus.Allowed)
+                    {
+                        var snapshot = await WindowsNotificationAccess.ReadAsync();
+                        if (closed) return;
+                        observed.AddRange(snapshot.Select(n => new Choice(n.AppId, n.AppName, true)));
+                    }
+                }
+                catch
+                {
+                    accessStatus = "Unable to read notifications. Check package installation, permission and organization policy.";
+                }
                 if (closed) return;
-                status.Text = WindowsNotificationAccess.Describe(access);
-                if (access != UserNotificationListenerAccessStatus.Allowed)
-                { list.ItemsSource = null; return; }
-                string? selected = (list.SelectedItem as Choice)?.Id ?? previousId;
-                var snapshot = await WindowsNotificationAccess.ReadAsync();
-                if (closed) return;
-                var choices = snapshot.GroupBy(n => n.AppId, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => new Choice(g.Key, g.First().AppName))
-                    .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                list.ItemsSource = choices;
-                list.SelectedItem = choices.FirstOrDefault(c => string.Equals(c.Id, selected, StringComparison.OrdinalIgnoreCase));
-                status.Text = choices.Length == 0 ? "No current notifications. Receive one and refresh." :
-                    "Select an application. Every new Windows notification from it can trigger this alarm.";
+                choices = Merge(installed, observed, saved);
+                ApplyFilter();
+                status.Text = choices.Length + " applications. " + accessStatus +
+                    " Installed apps may use a different notification App ID; a detected notification confirms the exact source.";
             }
             catch
             {
-                if (!closed) status.Text = "Unable to read notifications. Check package installation, permission and organization policy.";
+                if (!closed) status.Text = "Unable to load installed applications. Refresh to try again.";
             }
             finally { busy = false; }
         }
 
-        actions.Children.Add(Ui.Button("Request access", async () => await RefreshAsync(true)));
+        var requestButton = Ui.Button("Request access", async () => await RefreshAsync(true));
+        requestButton.IsEnabled = WindowsNotificationAccess.HasPackageIdentity;
+        actions.Children.Add(requestButton);
         actions.Children.Add(Ui.Button("Refresh", async () => await RefreshAsync(false)));
         actions.Children.Add(Ui.Button("Cancel (Esc)", () => DialogResult = false));
         void Accept()
@@ -77,6 +122,6 @@ internal sealed class NotificationAppPicker : Window
         }
         actions.Children.Add(Ui.Button("Select", Accept, "PrimaryButton"));
         list.MouseDoubleClick += (_, _) => Accept();
-        Loaded += async (_, _) => await RefreshAsync(false);
+        Loaded += async (_, _) => { await RefreshAsync(false); if (!closed) filter.Focus(); };
     }
 }
